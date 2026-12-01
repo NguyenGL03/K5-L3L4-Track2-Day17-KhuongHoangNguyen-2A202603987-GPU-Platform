@@ -50,7 +50,7 @@ def build_model() -> torch.nn.Module:
 
 
 def make_optimizer(model):
-    return torch.optim.SGD(model.parameters(), lr=0.05, momentum=0.9, weight_decay=5e-4)
+    return torch.optim.SGD(model.parameters(), lr=0.05, momentum=0.9, weight_decay=5e-4, fused=True)
 
 
 def train_loader():

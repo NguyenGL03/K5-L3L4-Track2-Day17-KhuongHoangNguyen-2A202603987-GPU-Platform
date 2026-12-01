@@ -1,0 +1,61 @@
+app:
+  name: ParcelFlow
+  one_line: "Gợi ý làn phân loại từ ảnh kiện hàng cho nhân viên vận hành kho."
+load:
+  peak_rps: 600
+  peak_to_avg: 4
+  slo_p95_ms: 200
+  assumption_why: "Mở rộng từ 1 lên 100 trạm. Mỗi trạm có thể gửi 6 ảnh/s khi dồn kiện. Trung bình 360 ảnh/s trong cửa sổ cao điểm 8 giờ và 45 ảnh/s trong 16 giờ còn lại."
+tiers:
+  - name: gateway
+    kind: Deployment
+    bound: cpu
+    load_share: 1.0
+    per_replica_rps: 250
+    target_util: 0.7
+    replicas_peak: 4
+    replicas_min: 2
+    latency_s: 0.025
+    in_flight: 15
+    cold_start_s: 5
+    scale_signal: concurrency
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: inference
+    kind: Deployment
+    bound: gpu
+    load_share: 1.0
+    per_replica_rps: 700
+    target_util: 0.6
+    replicas_peak: 2
+    replicas_min: 1
+    latency_s: 0.05
+    in_flight: 30
+    cold_start_s: 20
+    scale_signal: queue_depth
+    gpu: {type: NVIDIA L4, per_replica: 1, sharing: dedicated}
+evidence:
+  from_s1:
+    X_gpu_img_s: 1832.6949293198377
+    T_cold_s: 0.21677220007404685
+  from_s2:
+    queue_policy_p95_wait_s: 1
+    cpu_policy_p95_wait_s: 140
+cost:
+  gpu_hour_usd: 0.706832276
+  gpu_hours_per_day_min: 24
+  gpu_hours_per_day_peak: 48
+  gpu_hours_per_day_scheduled: 32
+  usd_per_1k_requests: 0.0017452648790123456
+failure_modes:
+  - what: "Ảnh mờ hoặc phơi sáng sai tại một trạm."
+    detect: "Tỷ lệ ảnh lỗi vượt 2% trong 5 phút theo station_id."
+    respond: "Yêu cầu chụp lại một lần. Nếu vẫn lỗi, chuyển kiện sang làn kiểm thủ công."
+  - what: "Nhiều trạm xả kiện cùng lúc và hàng đợi GPU vượt thời hạn."
+    detect: "Tuổi tác vụ chờ lớn nhất vượt 40 ms hoặc số lỗi quá tải tăng."
+    respond: "Từ chối yêu cầu vượt hạn, bật thêm replica và chuyển kiện chưa có kết quả sang làn thủ công."
+  - what: "Model mới lỗi warm-up CUDA hoặc sai checksum."
+    detect: "Số pod Ready thấp hơn yêu cầu, kèm lỗi warm-up hoặc model_load_failure."
+    respond: "Giữ bản cũ nhận tải, dừng rollout và quay về image/model digest trước."
+  - what: "Bao bì mới gây phân loại nhầm làn."
+    detect: "Tỷ lệ độ tin cậy dưới 0,8 tăng gấp đôi hoặc audit cho thấy tỷ lệ nhầm làn trên 1%."
+    respond: "Chuyển nhóm ảnh lỗi sang kiểm thủ công, lấy mẫu gán nhãn và rollback model nếu lỗi theo phiên bản."

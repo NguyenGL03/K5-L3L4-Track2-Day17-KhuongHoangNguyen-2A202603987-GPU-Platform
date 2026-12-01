@@ -1,0 +1,27 @@
+# Dự đoán trước khi chạy matrix, dùng 8 worker theo gợi ý của check local.
+# Mỗi giá trị là speed-up so với lượt tuần tự của cùng workload.
+n_workers: 8
+w1_route_cost:
+  threads: 0.95
+  processes: 3.0
+  async: 1.0
+  why: >-
+    W1 chạy vòng lặp Python và giữ GIL, nên threads thêm chi phí điều phối.
+    Processes chạy trên nhiều lõi nhưng phải khởi tạo pool bằng spawn.
+    Coroutine trên một event loop vẫn chạy phần tính toán tuần tự.
+w2_checksum:
+  threads: 3.0
+  processes: 2.0
+  async: 1.0
+  why: >-
+    W2 dùng SHA-256 trong thư viện C và nhả GIL khi băm từng khối lớn, nên threads có thể chạy song song.
+    Processes cũng dùng được nhiều lõi nhưng trả thêm chi phí spawn.
+    Băm đồng bộ chiếm event loop đến khi xong mỗi tác vụ.
+w3_remote_call:
+  threads: 6.0
+  processes: 4.0
+  async: 7.0
+  why: >-
+    Threads có thể chồng thời gian chờ socket giữa các yêu cầu.
+    Processes cũng chồng được thời gian chờ nhưng cần khởi tạo pool và chuyển tác vụ.
+    Async xen kẽ tám yêu cầu đang chờ IO với ít chi phí khởi tạo hơn.
